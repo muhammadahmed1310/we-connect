@@ -29,14 +29,15 @@ module Searchable
     def apply_search(relation, term)
       return relation if term.blank?
 
-      q  = sanitize_sql_like(term.to_s)
+      q  = sanitize_sql_like(term.to_s.strip.gsub(/\s+/, ' '))
       qd = q.downcase
 
       arel = self.arel_table
       preds = []
+      cols = search_config[:columns]
 
       # direct columns
-      search_config[:columns].each do |col|
+      cols.each do |col|
         preds << ci_match(arel[col], qd)
       end
 
@@ -44,6 +45,16 @@ module Searchable
       search_config[:virtual].each_value do |builder|
         expr = builder.call(arel)                  # returns an Arel node/expression
         preds << ci_match(expr, qd)
+      end
+
+      # "First Last" (and multi-word) name search:
+      # column LIKE '%first last%' fails when names are stored separately.
+      tokens = qd.split(' ').reject(&:blank?)
+      if tokens.size >= 2 && cols.include?(:first_name) && cols.include?(:last_name)
+        first_tok = tokens.first
+        rest_tok  = tokens[1..].join(' ')
+        preds << ci_match(arel[:first_name], first_tok).and(ci_match(arel[:last_name], rest_tok))
+        preds << ci_match(arel[:first_name], rest_tok).and(ci_match(arel[:last_name], first_tok))
       end
 
       # associations (one hop)
