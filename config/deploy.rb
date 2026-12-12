@@ -21,6 +21,15 @@ set :ssh_options, { keys: %w[~/.ssh/womenemerging] }
 
 set :keep_releases, 5
 
+# Always compile assets on the server via capistrano-rails
+# (`require "capistrano/rails/assets"` in Capfile → deploy:assets:precompile).
+# Do not publish a release from a raw git archive/scp — that skips precompile
+# and breaks site JS (Actions / Add Filters). Use bin/deploy only.
+#
+# Extra safety nets live in lib/capistrano/tasks/verify_assets.rake:
+#   - after assets:precompile → verify digested files exist
+#   - after deploy:finished  → HTTP-check application.js (rollback on failure)
+
 # Tag build disabled for recovery deploy — re-enable after site is back up.
 # namespace :deploy do
 #   before :starting, :tag_build do
@@ -31,7 +40,3 @@ set :keep_releases, 5
 #     end
 #   end
 # end
-
-namespace :deploy do
-  after :updated, "deploy:compile_assets"
-end

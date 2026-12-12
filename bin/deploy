@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# WE Connect — only supported deploy path.
+# Do NOT publish releases via git archive / scp / manual symlink.
+# That skips assets:precompile and breaks Actions / Add Filters site-wide.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+STAGE="${1:-staging}"
+RUBY_VERSION="$(cat .ruby-version 2>/dev/null || echo 3.2.3)"
+
+if [[ "$STAGE" != "staging" && "$STAGE" != "production" ]]; then
+  echo "Usage: bin/deploy [staging|production]" >&2
+  exit 1
+fi
+
+if [[ ! -f "$HOME/.ssh/womenemerging" ]]; then
+  echo "Missing SSH key: ~/.ssh/womenemerging" >&2
+  exit 1
+fi
+
+if ! command -v mise >/dev/null 2>&1; then
+  echo "mise is required (Ruby ${RUBY_VERSION})." >&2
+  exit 1
+fi
+
+echo "==> Deploying WE Connect (${STAGE}) via Capistrano"
+echo "    Assets will be compiled on the server and verified before go-live."
+
+# Capistrano gems live in the development group; mysql2 often fails to build on
+# deploy-only Macs. Prefer a full bundle, but allow a deploy-tooling install.
+if ! mise exec "ruby@${RUBY_VERSION}" -- bundle check >/dev/null 2>&1; then
+  echo "==> bundle install (needed for Capistrano)"
+  if ! mise exec "ruby@${RUBY_VERSION}" -- bundle install; then
+    echo "==> Full bundle failed; installing Capistrano tooling without native extensions…"
+    mise exec "ruby@${RUBY_VERSION}" -- gem install bundler -v 2.6.6 --no-document
+    mise exec "ruby@${RUBY_VERSION}" -- bundle config set --local path 'vendor/bundle'
+    mise exec "ruby@${RUBY_VERSION}" -- bundle config set --local without 'test'
+    # Retry once; if mysql2 still blocks, install MySQL client headers then retry.
+    if ! mise exec "ruby@${RUBY_VERSION}" -- bundle install; then
+      if command -v brew >/dev/null 2>&1; then
+        brew list mysql-client >/dev/null 2>&1 || brew install mysql-client
+        export PATH="$(brew --prefix mysql-client)/bin:$PATH"
+        export LDFLAGS="-L$(brew --prefix mysql-client)/lib"
+        export CPPFLAGS="-I$(brew --prefix mysql-client)/include"
+      fi
+      mise exec "ruby@${RUBY_VERSION}" -- bundle install
+    fi
+  fi
+fi
+
+mise exec "ruby@${RUBY_VERSION}" -- bundle exec cap "$STAGE" deploy
+
+echo "==> Deploy finished. Spot-check Actions + Add Filters on https://connect.womenemerging.org"
