@@ -172,9 +172,8 @@ module ExpeditionParsing
   def self.create_or_update_expedition(info, current_user, created, updated)
     raise "Missing expedition name" if info[:name].blank?
 
-    # 1. Find skeleton to clone from
-    skeleton = Expedition.find_by(name: info[:expedition_type], is_skeleton: true)
-    raise "Skeleton not found for expedition type '#{info[:expedition_type]}'" if skeleton.nil?
+    # 1. Find skeleton to clone from, creating one for a newly added type
+    skeleton = Expedition.ensure_skeleton_for!(info[:expedition_type])
 
     # 2. Check if expedition already exists
     expedition = Expedition.find_by(name: info[:name])

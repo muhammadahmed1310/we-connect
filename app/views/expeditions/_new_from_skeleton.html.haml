@@ -1,6 +1,6 @@
 = form_tag skeleton_expeditions_path, method: :post do
   = hidden_field_tag :type, expedition_type ||= 'group'
-  - skeleton = Expedition.where(is_skeleton: true, expedition_type: expedition_type).first
+  - skeleton = Expedition.find_skeleton(expedition_type)
   - if skeleton
     = hidden_field_tag :skeleton_expedition_id, skeleton.id
   - else

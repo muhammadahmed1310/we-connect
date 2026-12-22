@@ -53,6 +53,7 @@ choice.choice_items.create!(name: 'Group')
 choice.choice_items.create!(name: 'Solo')
 choice.choice_items.create!(name: 'Themed')
 choice.choice_items.create!(name: 'DIY')
+choice.choice_items.create!(name: 'Immersion')
 
 choice = Choice.create!(name: 'expedition_phase_type_solo')
 choice.choice_items.create!(name: 'Active')
@@ -1134,6 +1135,11 @@ skeleton_solo.activities.create!(name: 'Add to All Explorers platform',
 skeleton_solo.activities.create!(name: 'Mark as ‘Alumni’',
                                  expedition_phase: phases['Active'],
                                  activity_type_id: activity_types['Task'].id, activity_status_type_id: activity_statuses['Not started'].id)
+
+# New types need their own hidden template before batch upload can clone them.
+Choice.find_by(name: 'expedition_type')&.choice_items&.find_each do |item|
+  Expedition.ensure_skeleton_for!(item.name)
+end
 # Create expeditions using skeleton
 # ------------------------------------------------
 # expeditions = []

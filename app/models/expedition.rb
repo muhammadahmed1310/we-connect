@@ -66,6 +66,64 @@ class Expedition < ApplicationRecord
                             description ]
 
 
+  def self.find_skeleton(type_name)
+    key = type_name.to_s.strip.downcase
+    return if key.blank?
+
+    skeletons = where(is_skeleton: true)
+    skeletons.where('LOWER(name) = ?', key).order(:id).first ||
+      skeletons.where('LOWER(expedition_type) = ?', key).order(:id).first
+  end
+
+  # Batch upload clones a hidden skeleton expedition. New types such as
+  # Immersion often exist only as a choice, so build the missing template
+  # from the Group skeleton (or Solo, for a Solo type).
+  def self.ensure_skeleton_for!(type_name)
+    type_name = type_name.to_s.strip
+    raise "Missing expedition type" if type_name.blank?
+
+    existing = find_skeleton(type_name)
+    return existing if existing
+
+    source_type = type_name.casecmp('solo').zero? ? 'Solo' : 'Group'
+    source = find_skeleton(source_type)
+    raise "Skeleton not found for expedition type '#{type_name}'" if source.nil?
+
+    transaction do
+      find_skeleton(type_name) || clone_skeleton(source, type_name)
+    end
+  end
+
+  def self.clone_skeleton(source, type_name)
+    skeleton = create!(
+      name: type_name,
+      expedition_type: type_name,
+      expedition_phase_type: source.expedition_phase_type,
+      start_date: source.start_date.presence || Time.zone.today,
+      end_date: source.end_date.presence || Time.zone.today + 30,
+      is_skeleton: true
+    )
+
+    phase_map = {}
+    source.expedition_phases.each do |phase|
+      phase_map[phase.id] = skeleton.expedition_phases.create!(name: phase.name)
+    end
+
+    source.activities.find_each do |activity|
+      phase = phase_map[activity.expedition_phase_id]
+      next if phase.nil?
+
+      skeleton.activities.create!(
+        name: activity.name,
+        activity_type_id: activity.activity_type_id,
+        activity_status_type_id: activity.activity_status_type_id,
+        expedition_phase: phase
+      )
+    end
+
+    skeleton
+  end
+
   def self.create_from_skeleton(name, start_date, end_date, skeleton, attributes = {}, user = nil)
     e = Expedition.new(
       name: name,

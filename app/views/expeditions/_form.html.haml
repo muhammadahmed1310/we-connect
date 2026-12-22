@@ -1,7 +1,8 @@
 -# locals: (item:, parent:, edit:)
 
-= render "form_#{item.expedition_type&.downcase || 'group'}",
+- type_key = item.expedition_type.to_s.downcase.presence || 'group'
+- form_partial = %w[group solo].include?(type_key) ? "form_#{type_key}" : 'form_group'
+= render form_partial,
          item: item,
          parent: parent,
          edit: edit
-

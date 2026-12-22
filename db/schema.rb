@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_08_19_193000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_22_100000) do
   create_table "activities", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.bigint "expedition_id"
     t.bigint "expedition_phase_id"
